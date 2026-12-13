@@ -9,6 +9,7 @@ import {
   useEffect,
 } from "react";
 import LeftPanelHero from "./LeftPanelHero";
+import GlassBackground from "./GlassBackground";
 import TechStackSection, { TECH_ITEMS } from "./tech-stack/TechStackSection";
 import { SiteThemeProvider } from "./site-theme/SiteThemeProvider";
 
@@ -610,6 +611,7 @@ export default function PortfolioShell() {
       <canvas id="Canvas3D" tabIndex={0} aria-label="Lenovo Legion 3D viewer. Drag or use the arrow keys to rotate. Scroll, pinch, or use plus and minus to zoom. Type to use the terminal." />
       <div id="WindowsDesktop" role="region" aria-label="Windows desktop" tabIndex={-1} hidden />
       <pre id="TerminalFallback" tabIndex={0} aria-label="Portfolio terminal" hidden />
+      <GlassBackground />
       <div id="MainDiv">
         <LeftPanelHero />
         <main id="RightPanel">

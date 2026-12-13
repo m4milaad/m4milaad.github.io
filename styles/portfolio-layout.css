@@ -1,6 +1,8 @@
 :root {
   color-scheme: dark;
-  --bg: #171816;
+  --bg: #17181a;
+  --glass-light: #242629;
+  --glass-edge: #101113;
   --ink: #f1eee6;
   --muted: #babbb2;
   --quiet: #999d91;
@@ -15,22 +17,82 @@
 }
 html.embed-site-light {
   color-scheme: light;
-  --bg: #f8f7f2;
-  --ink: #232620;
-  --muted: #55594e;
-  --quiet: #63695c;
-  --line: #d8dbd0;
+  --bg: #e0e2e4;
+  --glass-light: #eef0f2;
+  --glass-edge: #d9dbdd;
+  --ink: #161719;
+  --muted: #44474a;
+  --quiet: #55595c;
+  --line: #c1c4c7;
   --accent: #50643d;
 }
 * { box-sizing: border-box; }
 html { background: var(--bg); scroll-padding-top: 32px; }
 body { margin: 0; color: var(--ink); background: var(--bg); font: 16px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(transparent 39%, color-mix(in srgb, var(--glass-edge) 17%, transparent) 62%, var(--glass-edge) 110%),
+    radial-gradient(ellipse 55% 90% at 45% 36%, var(--glass-light) 10%, var(--bg) 100%);
+}
+.glass-hand {
+  position: fixed;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+  opacity: 0;
+  filter: blur(16px) invert(var(--hand-invert, 0));
+  transition: opacity 760ms ease-in, filter 620ms ease-out;
+}
+.glass-hand[data-visible="true"] {
+  opacity: 1;
+  filter: blur(0) invert(var(--hand-invert, 0));
+  transition: opacity 180ms ease-out, filter 900ms cubic-bezier(.22, .48, .3, 1);
+}
+/* The recording starts partway through the fade. The fingers come into
+   focus more slowly, over the full opening sweep. */
+.glass-hand[data-opening][data-visible="true"] {
+  transition: opacity 1900ms cubic-bezier(.52, .86, .44, .91) -600ms,
+              filter 2400ms cubic-bezier(.30, .74, .09, .87);
+}
+/* On light glass the type reverses against the shadow beneath it. These
+   are blend inputs, so a lighter value produces darker ink on the glass. */
+@media (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+  html.embed-site-light #MainDiv {
+    --ink: #dcdee0;
+    --muted: #afb1b3;
+    --quiet: #989a9c;
+    --line: #232426;
+    --accent: #9a86ac;
+    color: var(--ink);
+    mix-blend-mode: difference;
+  }
+  html.embed-site-light .signature img { filter: invert(1); }
+  html.embed-site-light #MainDiv ::selection { background: #bec8d2; color: #101113; }
+}
+html:not(.embed-site-light) .glass-hand {
+  --hand-invert: .94;
+  z-index: 1;
+  mix-blend-mode: difference;
+}
+@media (pointer: fine) {
+  html[data-terminal-mode="modern"] body { cursor: grab; }
+  html[data-terminal-mode="modern"] body:active { cursor: grabbing; }
+  #MainDiv :is(p, h1, h2, h3, li, dt, dd, .work-year, .rp-row-meta) { cursor: text; }
+}
+html[data-terminal-mode="retro"] .glass-hand,
+html[data-terminal-mode="retro"] body::before { display: none; }
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .glass-hand { display: none; }
+}
 button, a { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { text-decoration-thickness: 1px; text-underline-offset: 4px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 ::selection { background: var(--accent); color: var(--bg); }
-#MainDiv { width: min(100% - 64px, 940px); margin-inline: auto; }
+#MainDiv { position: relative; width: min(100% - 64px, 940px); margin-inline: auto; }
 #Canvas3D, #LaptopControls { display: none; }
 html[data-terminal-mode="retro"] { overflow: hidden; }
 html[data-terminal-mode="retro"] #MainDiv { visibility: hidden; }
