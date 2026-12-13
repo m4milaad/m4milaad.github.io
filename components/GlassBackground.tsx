@@ -29,20 +29,51 @@ export default function GlassBackground() {
     let wheelOffset = 0;
     let wheelTarget: number | null = null;
     let lastScroll = 0;
-    let wheelX = 0;
     let wheelY = 0;
     let returnSpeed = 0;
+    let reach: { from: number; to: number; progress: number; duration: number } | null = null;
     let { x, y, angle } = openingPose(0);
     let targetX = x;
     let targetY = y;
     let velocity = 0;
     let wrist = 0;
     let roll = 0;
+    let arc = 0;
+    let verticalSpeed = 0;
 
     function cancelWheel() {
       y += wheelOffset;
       wheelUntil = wheelOffset = returnSpeed = 0;
       wheelTarget = null;
+      reach = null;
+    }
+
+    function carryPage(travel: number, dt: number) {
+      const step = travel * 405 / innerHeight;
+      // If the scroll reverses, pick up the new stroke at the current pose.
+      if (reach && step * (reach.to - reach.from) < 0) reach = null;
+      if (reach) {
+        const t = Math.min(1, reach.progress + dt / reach.duration);
+        reach.progress = t;
+        wheelOffset = reach.from + (reach.to - reach.from) * t * t * (3 - 2 * t);
+        if (t === 1) reach = null;
+        return;
+      }
+      if (!step) return;
+
+      // Keep page scrolling independent of how fast the arm can move.
+      const direction = Math.sign(step);
+      const palm = wheelY + wheelOffset;
+      const room = direction > 0 ? palm - 100 : 350 - palm;
+      const stride = Math.min(Math.abs(step), dt * .52, Math.max(0, room));
+      wheelOffset -= direction * stride;
+      if (stride >= room) {
+        // Lift and reach back into the viewport, even with the mouse at an edge.
+        const next = direction > 0 ? Math.max(250, wheelY) : Math.min(190, wheelY);
+        const to = Math.max(150, Math.min(320, next)) - wheelY;
+        const duration = 330 + .85 * Math.abs(to - wheelOffset);
+        reach = { from: wheelOffset, to, progress: 0, duration };
+      }
     }
 
     function schedule() {
@@ -55,13 +86,21 @@ export default function GlassBackground() {
       frame = 0;
       const dt = last ? Math.min(50, Math.max(1, now - last)) : 1000 / 60;
       last = now;
+      const previousY = y + wheelOffset;
       // Read the compositor's latest scroll position before testing for
       // release. Even a delayed frame must catch up with the page.
       const travel = wheelUntil ? scrollY - lastScroll : 0;
       if (travel) wheelUntil = now + 115;
       const wheeling = now < wheelUntil;
-      if (!wheeling) wheelUntil = 0;
-      const { pressure, spread, moving: flexing } = contact.advance(pressed || wheeling, dt);
+      if (wheeling) {
+        lastScroll = scrollY;
+        carryPage(travel, dt);
+      } else {
+        wheelUntil = 0;
+        reach = null;
+      }
+      const gripping = wheeling && !reach;
+      const { pressure, spread, moving: flexing } = contact.advance(pressed || gripping, dt);
       let moving: boolean;
       if (intro) {
         start ||= now;
@@ -69,15 +108,9 @@ export default function GlassBackground() {
         ({ x, y, angle } = pose);
         moving = !pose.done;
       } else {
-        if (wheeling) {
-          // Follow the actual page travel, including momentum. Let the
-          // fingertips approach the viewport edge without losing the hand.
-          lastScroll = scrollY;
-          const offset = wheelOffset - travel * 405 / innerHeight;
-          wheelOffset = Math.max(Math.min(0, 48 - wheelY), Math.min(410 - wheelY, offset));
-        } else if (wheelOffset || returnSpeed) {
+        if (!wheeling && (wheelOffset || returnSpeed)) {
           // Critically damped return after the page stops moving.
-          const rate = .012;
+          const rate = .0105;
           const decay = Math.exp(-rate * dt);
           const step = (returnSpeed + wheelOffset * rate) * dt;
           wheelOffset = (wheelOffset + step) * decay;
@@ -85,22 +118,31 @@ export default function GlassBackground() {
           if (Math.abs(wheelOffset) < .02) cancelWheel();
         }
         const follow = 1 - Math.exp(-dt / 113);
-        const dx = ((wheeling ? wheelX : targetX) - 1 + 3 * pressure - x) * follow;
+        const bow = reach ? Math.sign(reach.to - reach.from) * Math.sin(Math.PI * reach.progress) : 0;
+        arc += (bow - arc) * (1 - Math.exp(-dt / 75));
+        // Anchor the palm during wheel strokes. Limit the speed of the
+        // return if the pointer travelled across the screen in the meantime.
+        const distance = targetX - 1 + 3 * pressure - x;
+        const dx = wheeling ? 0 : 96 * Math.tanh(distance / 96) * follow;
         const dy = ((wheeling ? wheelY : targetY) - 3 - 4 * pressure - y) * follow;
         x += dx;
         y += dy;
 
         // The fingers keep their tilt briefly when the pointer reverses.
         const turn = 1 - Math.exp(-dt / 65);
+        verticalSpeed += ((y + wheelOffset - previousY) * 1000 / dt - verticalSpeed) * turn;
         velocity += (dx * 1000 / dt - velocity) * turn;
         wrist += (velocity - wrist) * turn;
         roll += (wrist - roll) * turn;
         angle = -0.148 + 0.036 * pressure + (x / 720 - 0.5) * (0.575 - 0.039 * pressure)
-          - 0.31 * Math.tanh(roll / 706);
+          - 0.24 * Math.tanh(roll / 706) + .062 * arc;
         moving = wheeling || flexing || wheelOffset !== 0 || Math.abs(dx) + Math.abs(dy) > 0.001 * dt ||
-          Math.abs(roll) > 0.5;
+          Math.abs(roll) > 0.5 || Math.abs(verticalSpeed) > 1 || Math.abs(arc) > .001;
       }
-      draw(x, y + wheelOffset, angle, pressure, spread);
+      const settling = draw(x, y + wheelOffset, angle, pressure, spread, verticalSpeed, velocity, dt);
+      moving ||= settling;
+      canvas.toggleAttribute("data-lifted", !!reach);
+      canvas.toggleAttribute("data-resting", !moving && !pressed);
       if (canvas.dataset.visible !== "true") canvas.dataset.visible = "true";
       if (moving) schedule();
       else {
@@ -129,6 +171,8 @@ export default function GlassBackground() {
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
         event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1;
       const delta = event.deltaY * unit;
+      const bottom = root.scrollHeight - root.clientHeight;
+      if ((delta < 0 && scrollY <= 0) || (delta > 0 && scrollY >= bottom - .5)) return;
       const now = performance.now();
       // Keep a continuous trackpad gesture native even as its deltas grow.
       const fine = unit === 1 && (Math.abs(delta) < 50 || !Number.isInteger(delta) || event.deltaX !== 0);
@@ -143,7 +187,7 @@ export default function GlassBackground() {
         // Accumulate ticks while easing, but reverse from the current position.
         const continuing = (wheelTarget - scrollY) * delta > 0;
         const top = (continuing ? wheelTarget : scrollY) + delta;
-        wheelTarget = Math.max(0, Math.min(root.scrollHeight - root.clientHeight, top));
+        wheelTarget = Math.max(0, Math.min(bottom, top));
         event.preventDefault();
         window.scrollTo({ top: wheelTarget, behavior: "smooth" });
       }
@@ -152,7 +196,6 @@ export default function GlassBackground() {
       if (starting) {
         lastScroll = before;
         returnSpeed = 0;
-        wheelX = targetX;
         wheelY = targetY;
       }
       wheelUntil = now + 220;
@@ -196,6 +239,7 @@ export default function GlassBackground() {
       dragY = null;
       cancelWheel();
       last = 0;
+      arc = verticalSpeed = velocity = wrist = roll = 0;
       contact = createContact();
       delete canvas.dataset.opening;
       canvas.dataset.visible = "false";

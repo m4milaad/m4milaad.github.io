@@ -60,7 +60,22 @@ html[data-terminal-mode="modern"] body::after {
 .glass-hand[data-visible="true"] {
   opacity: 1;
   filter: blur(0) invert(var(--hand-invert, 0));
-  transition: opacity 180ms ease-out, filter 900ms cubic-bezier(.22, .48, .3, 1);
+  transition: opacity 180ms ease-out, filter 185ms ease-out;
+}
+.glass-hand[data-visible="true"][data-lifted] {
+  opacity: .88;
+  filter: blur(2.7px) invert(var(--hand-invert, 0));
+  transition: opacity 285ms ease-in-out, filter 300ms ease-in-out;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .glass-hand[data-visible="true"][data-resting] {
+    animation: resting-hand 7.6s ease-in-out 650ms infinite;
+  }
+}
+@keyframes resting-hand {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  31% { translate: .6px -1.6px; rotate: .32deg; }
+  72% { translate: -.8px .9px; rotate: -.23deg; }
 }
 /* The recording starts partway through the fade. The fingers come into
    focus more slowly, over the full opening sweep. */

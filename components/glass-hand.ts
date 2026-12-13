@@ -86,6 +86,13 @@ function fingerMotion(ctx: CanvasRenderingContext2D) {
   const height = palmY + 20;
   const pixels = ctx.createImageData(tileWidth, height);
   const shape = new Float32Array(tileWidth * height * 2);
+  const pad = new Float32Array(tileWidth * height);
+  const digit = new Uint8Array(tileWidth * height);
+  // Thumb, index, middle, ring and little finger. The outer two fingers
+  // relax more slowly than the index and middle fingers.
+  const response = [82, 50, 56, 71, 88];
+  const bend = new Float32Array(5);
+  const sway = new Float32Array(5);
   const ramp = (t: number) => Math.max(0, Math.min(1, t));
   for (let i = 0; i < tileWidth * height; i++) {
     const x = i % tileWidth - palmX;
@@ -93,29 +100,51 @@ function fingerMotion(ctx: CanvasRenderingContext2D) {
     const thumb = ramp((-x - 40) / 46) * ramp((y + 88) / 24) * ramp((18 - y) / 30);
     const finger = ramp((-y - 37) / (x > 32 ? 56 : 88)) * (1 - thumb);
     const side = ramp((x + 10) / 21) * 2 - 1;
+    digit[i] = thumb > 0 ? 0 : x < -27 ? 1 : x < 3 ? 2 : x < 31 ? 3 : 4;
+    pad[i] = Math.max(thumb, finger) ** 2;
     shape[i * 2] = finger * side * (Math.abs(x) > 34 ? 4.4 : 5.1) - thumb;
     shape[i * 2 + 1] = -finger * (x > 32 ? .6 : 1.4) - 3.7 * thumb;
     pixels.data[i * 4] = pixels.data[i * 4 + 1] = 7;
     pixels.data[i * 4 + 2] = 9;
   }
-  return (spread: number) => {
+  function advance(vy: number, vx: number, pressure: number, dt: number) {
+    const freedom = 1 - .8 * pressure;
+    const curl = Math.tanh(vy / 540) * freedom;
+    const drift = Math.tanh(vx / 770) * freedom;
+    let changing = Math.abs(vy) + Math.abs(vx) > 2;
+    for (let i = 0; i < response.length; i++) {
+      const follow = 1 - Math.exp(-dt / response[i]);
+      const dy = curl * response[i] * .039 - bend[i];
+      const dx = drift * response[i] * .022 - sway[i];
+      bend[i] += dy * follow;
+      sway[i] += dx * follow;
+      changing ||= Math.abs(dy) + Math.abs(dx) > .015;
+    }
+    return changing;
+  }
+  function paint(spread: number, pressure: number) {
     const input = ctx.getImageData(0, 0, tileWidth, height + 1).data;
     const stride = tileWidth * 4;
     for (let i = 0; i < tileWidth * height; i++) {
-      const dx = -shape[i * 2] * spread;
-      const dy = -shape[i * 2 + 1] * spread;
-      if (!dx && !dy) {
+      if (!pad[i]) {
         pixels.data[i * 4 + 3] = input[i * 4 + 3];
         continue;
       }
+      const dx = pad[i] * sway[digit[i]] - shape[i * 2] * spread;
+      const dy = pad[i] * bend[digit[i]] - shape[i * 2 + 1] * spread;
       const u = Math.floor(dx), v = Math.floor(dy);
       const j = (i + u + v * tileWidth) * 4 + 3;
       const top = mix(input[j], input[j + 4], dx - u);
       const bottom = mix(input[j + stride], input[j + stride + 4], dx - u);
-      pixels.data[i * 4 + 3] = mix(top, bottom, dy - v);
+      const alpha = mix(top, bottom, dy - v);
+      // Contact reduces light scattering only beneath the finger pads.
+      // Preserve the soft edge of each pad while its centre darkens.
+      const density = alpha / 255;
+      pixels.data[i * 4 + 3] = alpha + 64 * density * (1 - density) * pressure * pad[i];
     }
     ctx.putImageData(pixels, 0, 0);
-  };
+  }
+  return { advance, paint };
 }
 
 export function createHand(ctx: CanvasRenderingContext2D, atlas: HTMLImageElement) {
@@ -135,13 +164,14 @@ export function createHand(ctx: CanvasRenderingContext2D, atlas: HTMLImageElemen
       0, 0, tileWidth, tileHeight);
   }
 
-  function pose(pressure: number, height: number, spread: number) {
+  let fingersMoving = false;
+  function pose(pressure: number, height: number, spread: number, changing: boolean) {
     let col = 0;
     while (col < heights.length - 2 && height > heights[col + 1]) col++;
     const u = Math.max(0, Math.min(1, (height - heights[col]) / (heights[col + 1] - heights[col])));
     const depth = pressure * 8;
     const column = col + u;
-    if (Math.abs(previousRow - depth) < 0.01 && Math.abs(previousColumn - column) < 0.01 &&
+    if (!changing && !fingersMoving && Math.abs(previousRow - depth) < 0.01 && Math.abs(previousColumn - column) < 0.01 &&
         Math.abs(previousSpread - spread) < .005) return;
     previousRow = depth;
     previousColumn = column;
@@ -155,17 +185,21 @@ export function createHand(ctx: CanvasRenderingContext2D, atlas: HTMLImageElemen
     tile(col + 1, row, u * (1 - v));
     tile(col, row + 1, (1 - u) * v);
     tile(col + 1, row + 1, u * v);
-    if (Math.abs(spread) > .005) flex(spread);
+    if (changing || pressure > .01 || Math.abs(spread) > .005) flex.paint(spread, pressure);
+    fingersMoving = changing;
   }
 
-  return (x: number, y: number, angle: number, pressure: number, spread: number) => {
+  return (x: number, y: number, angle: number, pressure: number, spread: number,
+          vy: number, vx: number, dt: number) => {
     // Distance to the elbow, fitted to the observed wrist falloff. Points at
     // the same height near the sides have a longer shadow than at the centre.
     const height = 722 - Math.hypot((x - 383) * 1.188, 722 - y);
-    pose(pressure, height, spread);
+    const changing = flex.advance(vy, vx, pressure, dt);
+    pose(pressure, height, spread, changing);
     const scale = Math.min(innerHeight / 405, innerWidth / 365);
     const left = x / 720 * innerWidth - palmX;
     const top = y / 405 * innerHeight - palmY;
     canvas.style.transform = `translate3d(${left}px,${top}px,0) rotate(${angle}rad) scale(${scale})`;
+    return changing;
   };
 }
