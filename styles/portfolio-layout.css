@@ -38,6 +38,17 @@ body::before {
     linear-gradient(transparent 39%, color-mix(in srgb, var(--glass-edge) 17%, transparent) 62%, var(--glass-edge) 110%),
     radial-gradient(ellipse 55% 90% at 45% 36%, var(--glass-light) 10%, var(--bg) 100%);
 }
+/* A stationary pane between the moving shadow and the sharp type. */
+html[data-terminal-mode="modern"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(112deg, #fff0 11%, #fff4 41%, #fff0 72%),
+    url("/Images/glass-grain.webp") repeat;
+  opacity: .031;
+}
 .glass-hand {
   position: fixed;
   inset: 0 auto auto 0;
@@ -57,25 +68,28 @@ body::before {
   transition: opacity 1900ms cubic-bezier(.52, .86, .44, .91) -600ms,
               filter 2400ms cubic-bezier(.30, .74, .09, .87);
 }
-/* On light glass the type reverses against the shadow beneath it. These
-   are blend inputs, so a lighter value produces darker ink on the glass. */
+/* Keep the ink on the viewer's side of the pane in both themes. */
 @media (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+  #MainDiv {
+    --ink: #fffef9;
+    --muted: #d4d5ce;
+    --quiet: #bcbfb7;
+    --line: #555953;
+    color: var(--ink);
+    mix-blend-mode: difference;
+  }
   html.embed-site-light #MainDiv {
     --ink: #dcdee0;
     --muted: #afb1b3;
     --quiet: #989a9c;
     --line: #232426;
     --accent: #9a86ac;
-    color: var(--ink);
-    mix-blend-mode: difference;
   }
   html.embed-site-light .signature img { filter: invert(1); }
   html.embed-site-light #MainDiv ::selection { background: #bec8d2; color: #101113; }
 }
 html:not(.embed-site-light) .glass-hand {
   --hand-invert: .94;
-  z-index: 1;
-  mix-blend-mode: difference;
 }
 @media (pointer: fine) {
   html[data-terminal-mode="modern"] body { cursor: grab; }
@@ -87,12 +101,15 @@ html[data-terminal-mode="retro"] body::before { display: none; }
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   .glass-hand { display: none; }
 }
+@media (forced-colors: active) {
+  html[data-terminal-mode="modern"] body::after { display: none; }
+}
 button, a { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { text-decoration-thickness: 1px; text-underline-offset: 4px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 ::selection { background: var(--accent); color: var(--bg); }
-#MainDiv { position: relative; width: min(100% - 64px, 940px); margin-inline: auto; }
+#MainDiv { position: relative; z-index: 1; width: min(100% - 64px, 940px); margin-inline: auto; }
 #Canvas3D, #LaptopControls { display: none; }
 html[data-terminal-mode="retro"] { overflow: hidden; }
 html[data-terminal-mode="retro"] #MainDiv { visibility: hidden; }
