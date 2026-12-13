@@ -3,6 +3,44 @@
 import { useEffect, useRef } from "react";
 import { createContact, createHand, openingPose } from "./glass-hand";
 
+function GlassIntro() {
+  const ref = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const intro = ref.current!;
+    const events = new AbortController();
+    const dismiss = () => {
+      intro.hidden = true;
+      events.abort();
+    };
+    const reduced = matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)");
+    if (location.hash || scrollY || reduced.matches) return dismiss();
+    const { signal } = events;
+    intro.addEventListener("click", dismiss, { signal });
+    intro.addEventListener("animationend", event => {
+      if (event.target === intro) dismiss();
+    }, { signal });
+    window.addEventListener("keydown", event => {
+      if (event.key === "Escape") dismiss();
+    }, { signal });
+    window.addEventListener("scroll", dismiss, { signal, passive: true });
+    window.addEventListener("hashchange", dismiss, { signal });
+    reduced.addEventListener("change", dismiss, { signal });
+    return () => events.abort();
+  }, []);
+
+  return (
+    <button type="button" className="glass-intro" ref={ref}>
+      <span className="glass-quote">
+        Some things are <br />
+        best understood <br />
+        from <i>the other side</i>
+      </span>
+      <span className="glass-skip">Skip intro <span aria-hidden="true">→</span></span>
+    </button>
+  );
+}
+
 export default function GlassBackground() {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -279,5 +317,10 @@ export default function GlassBackground() {
     };
   }, []);
 
-  return <canvas ref={ref} className="glass-hand" data-opening="" aria-hidden="true" />;
+  return (
+    <>
+      <canvas ref={ref} className="glass-hand" data-opening="" aria-hidden="true" />
+      <GlassIntro />
+    </>
+  );
 }

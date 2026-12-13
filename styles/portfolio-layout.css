@@ -49,6 +49,63 @@ html[data-terminal-mode="modern"] body::after {
     url("/Images/glass-grain.webp") repeat;
   opacity: .031;
 }
+.glass-intro { display: none; }
+@media (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+  html[data-terminal-mode="modern"]:not(:has(:target)) .glass-intro:not([hidden]) {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: #e4e6e8;
+    mix-blend-mode: difference;
+    visibility: hidden;
+    animation: glass-quote-in 3.6s linear backwards;
+  }
+  .glass-intro:focus-visible { outline-offset: -6px; }
+  .glass-quote {
+    font: 400 min(9.7vw, 16vh, 9rem)/1.04 var(--sans);
+    letter-spacing: -.062em;
+    text-align: left;
+    white-space: nowrap;
+    padding-bottom: .4em;
+  }
+  .glass-quote i { font: italic 1.06em/1 var(--serif); letter-spacing: -.055em; }
+  .glass-skip {
+    position: absolute;
+    bottom: max(6vh, 24px);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font: 13px/1.5 var(--mono);
+  }
+  .glass-skip::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 -5px;
+    height: 1px;
+    background: currentColor;
+    transform-origin: left;
+    animation: draw 2.9s linear both;
+  }
+  html[data-terminal-mode="modern"]:not(:has(:target)) .glass-intro:not([hidden]) + #MainDiv {
+    animation: portfolio-reveal 3.6s linear backwards;
+  }
+}
+@keyframes glass-quote-in {
+  0% { visibility: visible; opacity: 0; filter: blur(8px); }
+  14%, 72% { visibility: visible; opacity: 1; filter: blur(0); }
+  84%, 100% { visibility: hidden; opacity: 0; filter: blur(6px); }
+}
+@keyframes portfolio-reveal {
+  0%, 82% { visibility: hidden; opacity: 0; }
+  100% { visibility: visible; opacity: 1; }
+}
 .glass-hand {
   position: fixed;
   inset: 0 auto auto 0;
