@@ -424,7 +424,9 @@ function createLegionRenderer(canvas) {
         const x=axis(br,bl,1448), y=axis(bl,tl,818);
         const signed=(br[0]/br[3]-bl[0]/bl[3])*(bl[1]/bl[3]-tl[1]/tl[3])
             -(br[1]/br[3]-bl[1]/bl[3])*(bl[0]/bl[3]-tl[0]/tl[3]);
-        desktop.hidden=open<.62 || signed<=0;
+        // The HTML desktop cannot depth-test against the chassis. Below
+        // the keyboard deck, let WebGL draw only the visible part of the LCD.
+        desktop.hidden = open < .62 || signed <= 0 || eye[1] <= 0;
         desktop.style.transform="matrix3d("+[...x,...y,0,0,1,0,...tl].join(",")+")";
     }
 
