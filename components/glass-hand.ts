@@ -175,8 +175,8 @@ export function createHand(ctx: CanvasRenderingContext2D, atlas: HTMLImageElemen
     const u = Math.max(0, Math.min(1, (height - heights[col]) / (heights[col + 1] - heights[col])));
     const depth = pressure * 8;
     const column = col + u;
-    if (!changing && !idle.active && !fingersMoving && Math.abs(previousRow - depth) < 0.01 && Math.abs(previousColumn - column) < 0.01 &&
-        Math.abs(previousSpread - spread) < .005) return;
+    if (!changing && !idle.active && !fingersMoving && previousRow === depth &&
+        previousColumn === column && previousSpread === spread) return;
     previousRow = depth;
     previousColumn = column;
     previousSpread = spread;

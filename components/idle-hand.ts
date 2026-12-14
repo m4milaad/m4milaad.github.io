@@ -26,7 +26,7 @@ export function createIdleHand() {
   let releaseRate = 1;
   const fingers = limits.map(() => ({ base: 0, middle: 0, tip: 0, fan: 0 }));
   const pose = {
-    fingers, active: false, blend: 0, thumb: 0, cup: 0, tap: 0,
+    fingers, active: false, contactBlock: 0, thumb: 0, cup: 0, tap: 0,
     turn: 0, yaw: 0, lift: 0, drift: 0,
   };
 
@@ -64,23 +64,22 @@ export function createIdleHand() {
     const grip = gesture === "fist" || gesture === "point";
     const relax = 1 - ease(release / 290);
     const wrist = arc(0, 1130, 1160, 2300) * relax;
-    const settle = arc(1590, 1970, 1990, 2360) * relax;
     const stretch = gesture === "stretch" ? arc(170, 835, 1040, 1910) * relax : 0;
     const tap = gesture === "double-tap" ?
       (arc(360, 565, 630, 890) + .9 * arc(930, 1120, 1190, 1530)) * relax : 0;
     const wave = gesture === "roll" ? arc(480, 1190, 1220, 2040) * relax : 0;
 
-    pose.blend = arc(0, 225, 2090, 2360) * (1 - ease((release - 185) / 135));
     pose.tap = ease((tap - .65) / .35);
-    pose.turn = wrist * [.084, -.066, .050, -.105, .027][index] + .09 * wave - .016 * settle;
+    pose.turn = wrist * [.084, -.066, .050, -.105, .027][index] + .09 * wave;
     pose.yaw = wrist * [.29, -.065, -.04, .19, .055][index] + .12 * wave;
     pose.drift = wrist * [-4, 3, -2, 4, 1][index] - 4 * wave;
-    pose.lift = wrist * [5, 3, 4, 9, 3][index] - 3 * tap - 1.3 * settle;
+    pose.lift = wrist * [5, 3, 4, 9, 3][index] - 3 * tap;
     pose.cup = grip ? arc(100, 1050, 1170, 2130) * relax : .24 * wave;
     // The thumb starts turning early, then crosses the folded fingers.
     pose.thumb = grip ? (.24 * arc(5, 570, 1450, 2220) + .76 * arc(395, 950, 1220, 1800)) *
       (gesture === "point" ? .78 : 1) * (1 - ease(release / 210)) : .18 * wrist - .33 * stretch;
 
+    let curl = Math.abs(pose.thumb);
     for (let i = 0; i < fingers.length; i++) {
       const finger = fingers[i];
       let start = 65 + [12, 0, 17, 38][i];
@@ -125,8 +124,12 @@ export function createIdleHand() {
       finger.base = (base * amount + .38 * echo) * mcp * radians * (1 - flex(release / 258));
       finger.middle = (middle * amount - .09 * echo) * pip * radians * (1 - flex((release - 22) / 265));
       finger.tip = (tip * amount - .13 * echo) * dip * radians * (1 - flex(release / 270));
-      finger.fan = (i - 1.35) * (.135 * stretch + .019 * settle - .061 * pose.cup) - .125 * echo;
+      finger.fan = (i - 1.35) * (.135 * stretch - .061 * pose.cup) - .125 * echo;
+      curl = Math.max(curl, finger.base, finger.middle, Math.abs(finger.fan));
     }
+    // Respond to a press as the joints straighten, even midway through a
+    // gesture. This affects contact timing only, never silhouette opacity.
+    pose.contactBlock = ease(curl / .36);
     pose.active = elapsed < 2360 && release < 320;
   }
   return { begin, advance, pose };

@@ -167,7 +167,7 @@ export default function GlassBackground() {
       const gripping = wheeling && !reach;
       // The page responds immediately, but the pads can only press against
       // the glass once the curled fingers have unfolded.
-      const { pressure, spread, moving: flexing } = contact.advance(pressed || gripping, dt * (1 - idle.pose.blend));
+      const { pressure, spread, moving: flexing } = contact.advance(pressed || gripping, dt * (1 - idle.pose.contactBlock));
       let moving: boolean;
       if (intro) {
         start ||= now;
@@ -201,10 +201,17 @@ export default function GlassBackground() {
         velocity += (dx * 1000 / dt - velocity) * turn;
         wrist += (velocity - wrist) * turn;
         roll += (wrist - roll) * turn;
-        angle = -0.148 + 0.036 * pressure + (x / 720 - 0.5) * (0.575 - 0.039 * pressure)
-          - 0.24 * Math.tanh(roll / 706) + .062 * arc;
         moving = wheeling || flexing || wheelOffset !== 0 || Math.abs(dx) + Math.abs(dy) > 0.001 * dt ||
           Math.abs(roll) > 0.5 || Math.abs(verticalSpeed) > 1 || Math.abs(arc) > .001;
+        // Finish the subpixel tail now. An idle gesture must not restart
+        // pointer smoothing or select a different wrist sample.
+        if (!moving) {
+          x = targetX - 1 + 3 * pressure;
+          y = targetY - 3 - 4 * pressure;
+          velocity = verticalSpeed = wrist = roll = arc = 0;
+        }
+        angle = -0.148 + 0.036 * pressure + (x / 720 - 0.5) * (0.575 - 0.039 * pressure)
+          - 0.24 * Math.tanh(roll / 706) + .062 * arc;
       }
       const settling = draw(x, y + wheelOffset, angle, pressure, spread, verticalSpeed, velocity, dt, idle.pose);
       moving ||= settling;
