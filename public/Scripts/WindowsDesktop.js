@@ -31,7 +31,12 @@ function createWindowsDesktop(root, shellKey, focusCamera) {
         back:"M20 12H4m7-7-7 7 7 7",forward:"M4 12h16m-7-7 7 7-7 7",
         up:"M12 20V4m-7 7 7-7 7 7",minimize:"M5 12h14",
         maximize:"M5 5h14v14H5z",restore:"M9 5V3h12v12h-2 M4 8h12v12H4z",
-        close:"m5 5 14 14m0-14L5 19"
+        close:"m5 5 14 14m0-14L5 19",
+        sort:"M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4",
+        grid:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+        list:"M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12",
+        wifi:"M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-4 8 0M11.5 19h1",
+        battery:"M2 7h18v10H2z M22 10v4 M5 10h10v4H5z"
     };
     function controlIcon(name) { return barGlyph(strokes[name]); }
     function iconButton(parent,name,action,symbol) {
@@ -40,7 +45,8 @@ function createWindowsDesktop(root, shellKey, focusCamera) {
         return b;
     }
     function fileIcon(file) {
-        return controlIcon(file.node.contents ? "directory" : strokes[file.node.type] ? file.node.type : "file");
+        if (file.node.contents) return icon("explorer");
+        return controlIcon(strokes[file.node.type] ? file.node.type : "file");
     }
     function launcher(parent,id,action,caption=true) {
         const b=button(parent,apps[id],action,""); b.append(icon(id));
@@ -87,8 +93,10 @@ function createWindowsDesktop(root, shellKey, focusCamera) {
         if (!records.has(id)) {
             const win=el("section","pc-window"), head=el("div","pc-title"), body=el("div","pc-body");
             win.dataset.app=id; win.tabIndex=-1; win.setAttribute("aria-label",apps[id]);
-            win.style.left=(125+records.size*35)+"px"; win.style.top=(45+records.size*30)+"px";
-            head.append(icon(id),el("strong","",apps[id]),el("span","pc-spacer"));
+            win.style.left=(10+records.size*2)+"%"; win.style.top=(6+records.size*2)+"%";
+            const caption=el("strong","pc-caption");
+            caption.append(icon(id),el("span","",apps[id]));
+            head.append(caption,el("span","pc-spacer"));
             iconButton(head,"Minimize",()=>hide(id,false),"minimize");
             const maximize=()=>{
                 const full=win.classList.toggle("pc-max");
@@ -117,12 +125,31 @@ function createWindowsDesktop(root, shellKey, focusCamera) {
             }
             if(id==="notes"){
                 const editor=el("textarea","pc-editor"); editor.setAttribute("aria-label","Notepad document"); editor.spellcheck=false;
-                editor.value=read("note"); editor.oninput=()=>save("note",editor.value); body.append(editor);
+                const status=el("div","pc-notes-status");
+                const position=el("span"), count=el("span");
+                status.append(position,count,el("span","","100%"),el("span","","UTF-8"));
+                function updateStatus(){
+                    const lines=editor.value.slice(0,editor.selectionStart).split("\n");
+                    position.textContent="Ln "+lines.length+", Col "+(lines.at(-1).length+1);
+                    count.textContent=editor.value.length+" characters";
+                }
+                editor.value=read("note");
+                editor.oninput=()=>{save("note",editor.value);updateStatus();};
+                editor.addEventListener("selectionchange",updateStatus);
+                body.append(editor,status);updateStatus();
             }
             if(id==="explorer") folder(currentPath);
             if(id==="settings"){
-                body.append(el("h1","","Personalization"),el("h2","","Choose your mode"));
-                for(const theme of ["light","dark"]) button(body,theme+" mode",()=>{root.dataset.theme=theme;save("theme",theme);});
+                body.append(el("h1","","Personalization"),el("p","","Select a theme to apply"));
+                const themes=el("div","pc-themes");
+                for(const theme of ["light","dark"]) {
+                    const choice=button(themes,theme+" mode",()=>{
+                        root.dataset.theme=theme;save("theme",theme);
+                        for(const b of themes.children)b.setAttribute("aria-pressed",String(b===choice));
+                    },theme==="light"?"Light":"Dark");
+                    choice.setAttribute("aria-pressed",String(root.dataset.theme===theme));
+                }
+                body.append(themes);
             }
         }
         activate(id);
@@ -166,6 +193,7 @@ function createWindowsDesktop(root, shellKey, focusCamera) {
             if(place.path===path)b.setAttribute("aria-current","page");
         }
         const item=files.find(f=>f.path===path);
+        records.get("explorer").head.querySelector(".pc-caption span").textContent=item?.name || "Home";
         content.append(el("h2","",item?.name || "Home"));
         if(item && !item.node.contents) {
             content.append(el("pre","pc-file",item.node.content));return;
@@ -174,12 +202,28 @@ function createWindowsDesktop(root, shellKey, focusCamera) {
         filter.type="search";filter.placeholder="Search "+(item?.name || "Home");filter.setAttribute("aria-label",filter.placeholder);
         tools.append(filter);
         const list=el("div","pc-files"), status=el("small","pc-count");
-        content.append(list,status);
+        const commands=el("div","pc-commands");
+        let ascending=true;
+        const sort=button(commands,"Reverse name order",()=>{
+            ascending=!ascending;
+            sort.lastChild.textContent=ascending?"Name A–Z":"Name Z–A";
+            listFiles();
+        },"");
+        sort.append(controlIcon("sort"),el("span","","Name A–Z"));
+        const view=button(commands,"Switch view",()=>{
+            const tiles=list.classList.toggle("pc-tiles");
+            view.replaceChildren(controlIcon(tiles?"list":"grid"),el("span","",tiles?"Details":"Icons"));
+        },"");
+        view.append(controlIcon("grid"),el("span","","Icons"));
+        commands.append(el("span","pc-spacer"),status);
+        content.append(commands,list);
         function listFiles(){
             const query=filter.value.trim().toLowerCase();
             const matches=files.filter(f=>query
                 ? (!path || f.path.startsWith(path+"/")) && f.name.toLowerCase().includes(query)
                 : f.path.split("/").slice(0,-1).join("/")===path);
+            matches.sort((a,b)=>Number(!!b.node.contents)-Number(!!a.node.contents) ||
+                (ascending?1:-1)*a.name.localeCompare(b.name));
             list.replaceChildren();
             for(const f of matches){
                 const b=button(list,f.name,()=>openFile(f),"");
@@ -278,6 +322,7 @@ function createWindowsDesktop(root, shellKey, focusCamera) {
         speaker.parentElement?.setAttribute("title",level===0?"Muted · Quick settings":"Volume "+Math.round(level*100)+"% · Quick settings");
     }
     function refreshBar(){
+        for(const [id,rec] of records)rec.win.dataset.active=String(active===id);
         const dock=el("div","pc-dock"), tray=el("div","pc-status");
         bar.replaceChildren(dock,tray);
         const start=button(dock,"Start",()=>popup("start"),"");start.append(el("i","pc-start"));
@@ -289,18 +334,14 @@ function createWindowsDesktop(root, shellKey, focusCamera) {
             b.dataset.running=String(records.has(id));b.dataset.active=String(active===id);
         }
         const quick=button(tray,"Quick settings",()=>popup("quick"),"");
-        quick.className="pc-tray";quick.append(speaker);
+        quick.className="pc-tray";quick.append(controlIcon("wifi"),speaker,controlIcon("battery"));
         updateSpeaker(Number(read("volume") || 100)/100);
         const now=new Date();button(tray,"Date and time",()=>popup("calendar"),now.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+"\n"+now.toLocaleDateString()).className="pc-clock";
     }
     for(const id of ["explorer","terminal","notes"])launcher(shortcuts,id,()=>show(id));
     function applyDisplaySettings() {
         root.style.filter="brightness("+(Number(read("brightness") || 100)/100)+")";
-        const volume=Number(read("volume") || 100)/100;
-        updateSpeaker(volume);
-        for(const [id,gain] of [["ComputerBoot",.5],["ComputerAmbient",.25],["KeyboardPressed",1]]) {
-            const audio=document.getElementById(id);if(audio)audio.volume=volume*gain;
-        }
+        updateSpeaker(Number(read("volume") || 100)/100);
     }
     applyDisplaySettings();
     root.addEventListener("keydown",e=>{

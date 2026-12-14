@@ -11,9 +11,6 @@ let Time = 0;
     const screenButton = document.getElementById("ScreenToggle");
     const lidButton = document.getElementById("LidToggle");
     const hint = document.getElementById("OrbitHint");
-    const boot = document.getElementById("ComputerBoot");
-    const ambient = document.getElementById("ComputerAmbient");
-    const keySound = document.getElementById("KeyboardPressed");
     const wallpaper = new Image();
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const pointers = new Map();
@@ -36,19 +33,6 @@ let Time = 0;
         schedule();
     }
     expand.onclick=()=>expanded(!root.classList.contains("pc-expanded"));
-    let terminalStarted = false;
-    ambient.loop = true;
-
-    function setAudio(active) {
-        if (active) {
-            if (!terminalStarted) boot.play().catch(() => {});
-            ambient.play().catch(() => {});
-            terminalStarted = true;
-        } else {
-            boot.pause();
-            ambient.pause();
-        }
-    }
 
     function schedule() {
         if (State === "Retro" && !frame) frame = requestAnimationFrame(render);
@@ -93,7 +77,6 @@ let Time = 0;
             yaw = 0.90; elevation = 0; zoom = 1;
         }
         lastTime = performance.now();
-        setAudio(value);
         if (!value || !draw) focusDisplay();
         schedule();
     }
@@ -129,7 +112,6 @@ let Time = 0;
         cancelAnimationFrame(frame);
         frame = 0;
         pointers.clear();
-        setAudio(false);
         fallback.hidden = true;
         document.documentElement.dataset.terminalMode = "modern";
         portfolio.inert = false;
@@ -195,10 +177,6 @@ let Time = 0;
                 if (event.key !== "Enter") KeyPressed(event.key);
             } else return;
         } else {
-            if (event.key !== "Enter" && !event.repeat) {
-                keySound.currentTime = 0;
-                keySound.play().catch(() => {});
-            }
             KeyPressed(event.key);
         }
         event.preventDefault();

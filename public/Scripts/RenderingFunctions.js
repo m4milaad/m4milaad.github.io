@@ -409,12 +409,50 @@ function createLegionRenderer(canvas) {
     for (let i=lidStart; i<count && panel.length<3; i++) {
         if (mesh.vertices[i*stride+11]===2) panel.push(Array.from(mesh.vertices.slice(i*stride,i*stride+3)));
     }
+    // Clip the desktop against the deck in LCD coordinates. For a point P
+    // on the LCD, the ray from the eye crosses Y=0 at
+    // (eye * P.y - P * eye.y) / (P.y - eye.y). Leave the denominator in
+    // place so the four footprint tests are linear along each LCD edge.
+    function deckMask(eye, [tl, bl, br]) {
+        if (eye[1] >= 0) return "";
+        let blocked = [[0,0],[1,0],[1,1],[0,1]];
+        let fullyBlocked = true;
+        for (const axis of [0,2]) {
+            for (const side of [-1,1]) {
+                const edge = (side < 0 ? base.min : base.max)[axis];
+                function distance([u,v]) {
+                    const at = i => tl[i] + u*(br[i]-bl[i]) + v*(bl[i]-tl[i]);
+                    return side*((edge-eye[axis])*at(1) + (at(axis)-edge)*eye[1]);
+                }
+                const inside = [];
+                let a = blocked[blocked.length-1], da = distance(a);
+                for (const b of blocked) {
+                    const db = distance(b);
+                    if (db < 0) fullyBlocked = false;
+                    if ((da < 0) !== (db < 0)) {
+                        const t = da/(da-db);
+                        inside.push(a.map((n,i)=>n+t*(b[i]-n)));
+                    }
+                    if (db >= 0) inside.push(b);
+                    a = b;
+                    da = db;
+                }
+                if (!inside.length) return "";
+                blocked = inside;
+            }
+        }
+        if (fullyBlocked) return null;
+        const hole = blocked.map(([u,v])=>u*100+"% "+v*100+"%");
+        return "polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,"+hole.join(",")+","+hole[0]+")";
+    }
+
     // Keep native desktop controls on the LCD using the same perspective as WebGL.
     function placeDesktop(camera, angle, open, width, height) {
         if (!desktop || !panel.length) return;
         const {eye,basis,lens} = camera;
-        const projected = panel.map(point => {
-            const v = hinge(point,angle).map((n,i)=>n-eye[i]);
+        const corners = panel.map(point => hinge(point,angle));
+        const projected = corners.map(point => {
+            const v = point.map((n,i)=>n-eye[i]);
             const depth = -dot(v,basis.slice(6));
             return [width*.5*((1+lens[2])*depth+lens[0]*dot(v,basis.slice(0,3))),
                 height*.5*((1-lens[3])*depth-lens[1]*dot(v,basis.slice(3,6))),0,depth];
@@ -424,9 +462,9 @@ function createLegionRenderer(canvas) {
         const x=axis(br,bl,1448), y=axis(bl,tl,818);
         const signed=(br[0]/br[3]-bl[0]/bl[3])*(bl[1]/bl[3]-tl[1]/tl[3])
             -(br[1]/br[3]-bl[1]/bl[3])*(bl[0]/bl[3]-tl[0]/tl[3]);
-        // The HTML desktop cannot depth-test against the chassis. Below
-        // the keyboard deck, let WebGL draw only the visible part of the LCD.
-        desktop.hidden = open < .62 || signed <= 0 || eye[1] <= 0;
+        const mask = open < .62 || signed <= 0 ? null : deckMask(eye,corners);
+        desktop.hidden = mask === null;
+        desktop.style.clipPath = mask || "";
         desktop.style.transform="matrix3d("+[...x,...y,0,0,1,0,...tl].join(",")+")";
     }
 

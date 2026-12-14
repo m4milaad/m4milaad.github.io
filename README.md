@@ -45,7 +45,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `components/tech-stack/` | Tech stack marquees and icon data |
 | `components/site-theme/` | Light/dark context (`SiteThemeProvider`) |
 | `public/Scripts/` | WebGL / terminal / model logic consumed by the shell |
-| `public/Images/`, `public/Sounds/` | Static assets |
+| `public/Images/` | Static images |
 | `styles/` | `portfolio-layout.css`, `right-panel-*.css`, `left-panel-hero.css` |
 
 ## Built with

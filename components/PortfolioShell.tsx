@@ -741,10 +741,6 @@ export default function PortfolioShell() {
         <button id="MainButton" type="button">Back to portfolio</button>
       </div>
 
-      <audio id="ComputerBoot" src="/Sounds/ComputerBoot.mp3" />
-      <audio id="ComputerAmbient" src="/Sounds/ComputerAmbient.mp3" />
-      <audio id="ComputerBeep" src="/Sounds/ComputerBeep.mp3" />
-      <audio id="KeyboardPressed" src="/Sounds/KeyboardPressed.mp3" />
     </SiteThemeProvider>
   );
 }

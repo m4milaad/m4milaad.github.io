@@ -52,7 +52,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-terminal-mode="modern" suppressHydrationWarning>
+    <html lang="en" className="embed-site-light" data-terminal-mode="modern" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
@@ -68,7 +68,7 @@ export default function RootLayout({
         />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("milad-embed-theme");if(t!=="dark")document.documentElement.classList.add("embed-site-light");}catch(e){}})();`,
+            __html: `try{if(localStorage.getItem("milad-embed-theme")==="dark")document.documentElement.classList.remove("embed-site-light")}catch(e){}`,
           }}
         />
       </head>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { createContact, createHand, openingPose } from "./glass-hand";
+import { createIdleHand } from "./idle-hand";
 
 function GlassIntro() {
   const ref = useRef<HTMLButtonElement>(null);
@@ -14,7 +15,8 @@ function GlassIntro() {
       events.abort();
     };
     const reduced = matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)");
-    if (location.hash || scrollY || reduced.matches) return dismiss();
+    if (location.hash || scrollY || reduced.matches || getComputedStyle(intro).visibility === "hidden") return dismiss();
+    intro.dataset.playing = "";
     const { signal } = events;
     intro.addEventListener("click", dismiss, { signal });
     intro.addEventListener("animationend", event => {
@@ -32,9 +34,9 @@ function GlassIntro() {
   return (
     <button type="button" className="glass-intro" ref={ref}>
       <span className="glass-quote">
-        Some things are <br />
-        best understood <br />
-        from <i>the other side</i>
+        <span>Some things are</span>{" "}
+        <span>best understood</span>{" "}
+        <span>from <i>the other side</i></span>
       </span>
       <span className="glass-skip">Skip intro <span aria-hidden="true">→</span></span>
     </button>
@@ -78,6 +80,30 @@ export default function GlassBackground() {
     let roll = 0;
     let arc = 0;
     let verticalSpeed = 0;
+    let idle = createIdleHand();
+    let idleTimer = 0;
+    let nextGesture = performance.now() + 5000;
+    let interrupted = false;
+
+    function activity() {
+      clearTimeout(idleTimer);
+      nextGesture = performance.now() + 5000;
+      interrupted = true;
+      if (idle.pose.active) schedule();
+      else if (canvas.dataset.visible === "true" && !frame) waitForGesture();
+    }
+
+    function waitForGesture() {
+      clearTimeout(idleTimer);
+      if (pressed || document.hidden || !matchMedia("(any-hover: hover)").matches) return;
+      idleTimer = window.setTimeout(() => {
+        if (frame || pressed || document.hidden || canvas.dataset.visible !== "true") return;
+        interrupted = false;
+        idle.begin();
+        nextGesture = performance.now() + 7500 + Math.random() * 4500;
+        schedule();
+      }, Math.max(0, nextGesture - performance.now()));
+    }
 
     function cancelWheel() {
       y += wheelOffset;
@@ -137,8 +163,11 @@ export default function GlassBackground() {
         wheelUntil = 0;
         reach = null;
       }
+      idle.advance(dt, interrupted);
       const gripping = wheeling && !reach;
-      const { pressure, spread, moving: flexing } = contact.advance(pressed || gripping, dt);
+      // The page responds immediately, but the pads can only press against
+      // the glass once the curled fingers have unfolded.
+      const { pressure, spread, moving: flexing } = contact.advance(pressed || gripping, dt * (1 - idle.pose.blend));
       let moving: boolean;
       if (intro) {
         start ||= now;
@@ -177,19 +206,21 @@ export default function GlassBackground() {
         moving = wheeling || flexing || wheelOffset !== 0 || Math.abs(dx) + Math.abs(dy) > 0.001 * dt ||
           Math.abs(roll) > 0.5 || Math.abs(verticalSpeed) > 1 || Math.abs(arc) > .001;
       }
-      const settling = draw(x, y + wheelOffset, angle, pressure, spread, verticalSpeed, velocity, dt);
+      const settling = draw(x, y + wheelOffset, angle, pressure, spread, verticalSpeed, velocity, dt, idle.pose);
       moving ||= settling;
       canvas.toggleAttribute("data-lifted", !!reach);
       canvas.toggleAttribute("data-resting", !moving && !pressed);
       if (canvas.dataset.visible !== "true") canvas.dataset.visible = "true";
-      if (moving) schedule();
+      if (moving || idle.pose.active) schedule();
       else {
         last = 0;
         if (intro && matchMedia("(hover: none)").matches) hide();
+        else waitForGesture();
       }
     }
 
     function track(point: MouseEvent | Touch) {
+      activity();
       if (intro) delete canvas.dataset.opening;
       intro = false;
       targetX = point.clientX / innerWidth * 720;
@@ -202,6 +233,7 @@ export default function GlassBackground() {
     }
 
     function wheel(event: WheelEvent) {
+      activity();
       if (root.dataset.terminalMode !== "modern" || reduced.matches || pressed || event.defaultPrevented ||
           event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !event.deltaY ||
           Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
@@ -271,6 +303,8 @@ export default function GlassBackground() {
     }
 
     function hide() {
+      clearTimeout(idleTimer);
+      idle = createIdleHand();
       cancelAnimationFrame(frame);
       frame = 0;
       pressed = false;
@@ -285,11 +319,16 @@ export default function GlassBackground() {
 
     const mode = new MutationObserver(() => {
       if (root.dataset.terminalMode === "retro") hide();
-      else schedule();
+      else {
+        nextGesture = performance.now() + 5000;
+        schedule();
+      }
     });
     mode.observe(root, { attributes: true, attributeFilter: ["data-terminal-mode"] });
     reduced.addEventListener("change", () => reduced.matches ? hide() : schedule(), { signal });
     window.addEventListener("wheel", wheel, { signal, passive: false });
+    window.addEventListener("keydown", activity, { signal });
+    window.addEventListener("scroll", activity, { signal, passive: true });
     window.addEventListener("pointermove", pointer, { signal });
     window.addEventListener("pointerdown", pointer, { signal });
     window.addEventListener("pointerup", pointer, { signal });
@@ -313,6 +352,7 @@ export default function GlassBackground() {
     return () => {
       events.abort();
       mode.disconnect();
+      clearTimeout(idleTimer);
       cancelAnimationFrame(frame);
     };
   }, []);

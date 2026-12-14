@@ -1,3 +1,6 @@
+import { createGestureRenderer } from "./hand-shadow";
+import type { IdlePose } from "./idle-hand";
+
 /**
  * The recording shows a 720 × 405 viewport. The atlas contains only the
  * shadow, registered at the palm. Rows follow the fingers spreading into
@@ -156,6 +159,7 @@ export function createHand(ctx: CanvasRenderingContext2D, atlas: HTMLImageElemen
   let previousColumn = -1;
   let previousSpread = 0;
   const flex = fingerMotion(ctx);
+  const gesture = createGestureRenderer(ctx, palmX, palmY);
 
   function tile(column: number, row: number, weight: number) {
     if (weight <= 0) return;
@@ -165,13 +169,13 @@ export function createHand(ctx: CanvasRenderingContext2D, atlas: HTMLImageElemen
   }
 
   let fingersMoving = false;
-  function pose(pressure: number, height: number, spread: number, changing: boolean) {
+  function pose(pressure: number, height: number, spread: number, changing: boolean, idle: IdlePose) {
     let col = 0;
     while (col < heights.length - 2 && height > heights[col + 1]) col++;
     const u = Math.max(0, Math.min(1, (height - heights[col]) / (heights[col + 1] - heights[col])));
     const depth = pressure * 8;
     const column = col + u;
-    if (!changing && !fingersMoving && Math.abs(previousRow - depth) < 0.01 && Math.abs(previousColumn - column) < 0.01 &&
+    if (!changing && !idle.active && !fingersMoving && Math.abs(previousRow - depth) < 0.01 && Math.abs(previousColumn - column) < 0.01 &&
         Math.abs(previousSpread - spread) < .005) return;
     previousRow = depth;
     previousColumn = column;
@@ -186,16 +190,20 @@ export function createHand(ctx: CanvasRenderingContext2D, atlas: HTMLImageElemen
     tile(col, row + 1, (1 - u) * v);
     tile(col + 1, row + 1, u * v);
     if (changing || pressure > .01 || Math.abs(spread) > .005) flex.paint(spread, pressure);
-    fingersMoving = changing;
+    if (idle.active) gesture(idle, height);
+    fingersMoving = changing || idle.active;
   }
 
   return (x: number, y: number, angle: number, pressure: number, spread: number,
-          vy: number, vx: number, dt: number) => {
+          vy: number, vx: number, dt: number, idle: IdlePose) => {
     // Distance to the elbow, fitted to the observed wrist falloff. Points at
     // the same height near the sides have a longer shadow than at the centre.
     const height = 722 - Math.hypot((x - 383) * 1.188, 722 - y);
     const changing = flex.advance(vy, vx, pressure, dt);
-    pose(pressure, height, spread, changing);
+    pose(pressure, height, spread, changing, idle);
+    x += idle.drift;
+    y -= idle.lift;
+    angle += idle.turn;
     const scale = Math.min(innerHeight / 405, innerWidth / 365);
     const left = x / 720 * innerWidth - palmX;
     const top = y / 405 * innerHeight - palmY;
